@@ -4,7 +4,7 @@
     {
       "name": "brain-production",
       "provider": "render",
-      "enabled": true,
+      "enabled": false,
       "service_id": "srv-da4bgkjbc2fs73cfcdm0",
       "readiness_url": "https://rockygpt-brain.onrender.com/readiness",
       "sources": [

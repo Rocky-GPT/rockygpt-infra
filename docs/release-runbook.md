@@ -4,15 +4,18 @@
 
 Development happens on `dev` across repositories. Merges into `main` automatically deploy production services:
 - **UI**: Vercel production deployment (`rockygpt.danielrajakumar.com`). Each release adds a line at the top of `rockygpt-ui/lib/versions.ts` (About page "Versions").
-- **Brain**: Render Python service (`rockygpt-brain.onrender.com`), Starter plan ($7/month, always on since 2026-11-01). Render deploys a `main` commit only after its "Release checks" check run passes.
+- **Brain**: v4, a Google Cloud Run service built from `Rocky-GPT/rockygpt` (since 2026-12-13). Its address is `BRAIN_URL` in `config/environment-sync.json`; its deploy and rollback steps are in that repository's `infra/cloudrun.md`. A merge into `main` there does not deploy it.
+- **Old Brain** (`rockygpt-brain`, Render): switched off by Dan in December 2026. The sections below marked "old Brain" apply only if it is switched back on.
 - **Data**: no service. `rockygpt-data` publishes datasets from its scheduled workflows on `main`; publishing is a pipeline run, not a release.
 - **Dev UI** (`rockygpt-dev`) and the laptop launcher (`rockygpt-workspace`) run only on Dan's laptop.
 
-**Campus data path (same on the laptop and in production):** the Brain answers only from the release graph file and its meaning index, never from Neon. The daily data run builds them once and puts them in Cloudflare R2 (`rockygpt-raw-artifacts`, prefix `brain-graph/`, pointer `active.json` last). Production's Brain downloads that copy into `/tmp/rockygpt-graph` before it takes questions and checks for a newer one every 5 minutes; the laptop downloads the same copy only on `./run-local.sh sync-prod` or the dev UI's "Sync from production". If R2 is unreachable at a deploy, `/readiness` stays 503 and Render keeps the old instance serving. The Brain has no campus-database serving path since audit item 13 (2026-11-17): moving `BRAIN_GRAPH_ONLY_DIR` to `retired` no longer falls back to Neon, it stops the Brain. Roll a bad Brain back by reverting its release on `main`.
+**Campus data path:** the v4 Brain answers only from its release files (`campus.sqlite` and the meaning vectors) in Google Cloud Storage. The Cloud Run job `rockygpt-nightly-refresh` builds a new release each night and moves the pointer (`active.json`) last; the Brain looks for a newer one every 60 seconds. If a build fails its checks, the previous release keeps serving.
 
-The Brain no longer sleeps, so cold starts happen only right after a deploy. At startup it loads its meaning index and per-release lists before taking questions (at most 120 s; `BRAIN_WARM_AT_START=0` turns this off).
+**Old Brain's data path:** the `rockygpt-data` daily run still builds the release graph file and its meaning index into Cloudflare R2 (`rockygpt-raw-artifacts`, prefix `brain-graph/`). Only the old Brain and the laptop read it. The v4 Brain does not.
 
-An UptimeRobot monitor, `RockyGPT brain (down alert)`, sends `HEAD /health` every 5 minutes and emails Dan when the Brain is down. It lives in Dan's UptimeRobot account, not in any repository. Free-plan monitors send `HEAD`, so any endpoint a monitor points at must answer `HEAD` as well as `GET`: `/health` does, and `/readiness` does not.
+The v4 runbook lets the Brain scale to zero, so the first question after a quiet spell can wait for it to start. The readiness checks here allow for that.
+
+An UptimeRobot monitor, `RockyGPT brain (down alert)`, sends `HEAD /health` every 5 minutes and emails Dan when the Brain is down. It lives in Dan's UptimeRobot account, not in any repository, and has to be pointed at the v4 address there. Free-plan monitors send `HEAD`, so any endpoint a monitor points at must answer `HEAD` as well as `GET`. On the v4 Brain both `/health` and `/readiness` do, and only `/readiness` notices a Brain that is up but cannot answer.
 
 ## Settings and secrets
 
@@ -25,7 +28,8 @@ Production settings come from one place: `config/environment-sync.json` here, pl
 
 ## Dates that expire
 
-- The bundled gpt-6-luna price (`rockygpt-brain/src/rockygpt_brain/provider-release.json`) expires monthly, and the Brain stops answering when it does (production was down 17 hours on 2026-11-01). `rockygpt-brain/.github/workflows/price-renewal.yml` checks OpenAI's page daily; when the price is unchanged and 10 days or fewer remain it opens renewal PRs into `main` and `dev`. **Merge the `main` one.** A changed price, an unreadable page, or 5 days or fewer left opens a `price-check` issue.
+- **v4 Brain:** the Cloud Run setting `PRICING_VALID_UNTIL` says how long the reviewed AI prices are trusted. When it passes, the Brain keeps answering but counts every cost double against its monthly cap. Nothing watches this date yet.
+- **Old Brain:** the bundled gpt-6-luna price (`rockygpt-brain/src/rockygpt_brain/provider-release.json`) expires monthly, and the Brain stops answering when it does (production was down 17 hours on 2026-11-01). `rockygpt-brain/.github/workflows/price-renewal.yml` checks OpenAI's page daily; when the price is unchanged and 10 days or fewer remain it opens renewal PRs into `main` and `dev`. **Merge the `main` one.** A changed price, an unreadable page, or 5 days or fewer left opens a `price-check` issue.
 - Everything else (the embedding price setting, tokens) is in `config/expiries.json` or is a `*_VALID_UNTIL` setting, and the `Expiry Watch` workflow opens an `expiry-watch` issue 21 days ahead.
 
 ## Promotion and Deployment
