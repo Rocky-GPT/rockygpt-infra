@@ -1,7 +1,7 @@
 """List production dates that are about to pass.
 
-Reads every *_VALID_UNTIL setting in config/environment-sync.json plus the items in
-config/expiries.json, and prints one line per date. Under GitHub Actions it writes
+Reads every *_VALID_UNTIL setting of the enabled targets in config/environment-sync.json plus the
+items in config/expiries.json, and prints one line per date. Under GitHub Actions it writes
 `warn` (lines due within --warn-days) and `urgent` (due within --urgent-days, or already past)
 to $GITHUB_OUTPUT as multi-line values.
 
@@ -29,6 +29,8 @@ def parse_day(value: str) -> date:
 def watched(sync: dict, extra: dict) -> list[dict]:
     items = []
     for target in sync.get("targets", []):
+        if not target.get("enabled"):
+            continue  # The sync leaves it alone too, so nothing in production reads its dates.
         for key, value in target.get("settings", {}).items():
             if key.endswith("_VALID_UNTIL"):
                 items.append({"name": f"{key} on {target['name']}", "expires": value,

@@ -355,17 +355,20 @@ def save_state(path, state):
     temporary.replace(path)
 
 
-def check_health(url):
-    try:
-        with urlopen(url, timeout=30) as response:
-            require(response.status == 200, "Readiness check did not succeed")
-            payload = json.load(response)
-            require(payload.get("status") == "ready", "Readiness response is not ready")
-    except HTTPError as error:
-        error.close()
-        raise SyncError("Readiness check did not succeed") from None
-    except (URLError, TimeoutError, ValueError):
-        raise SyncError("Readiness check did not succeed") from None
+def check_health(url, attempts=4, wait=15):
+    """Ready within a minute. The Brain can scale to zero, so the first request may only wake it."""
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(wait)
+        try:
+            with urlopen(url, timeout=30) as response:
+                if response.status == 200 and json.load(response).get("status") == "ready":
+                    return
+        except HTTPError as error:
+            error.close()
+        except (URLError, TimeoutError, ValueError):
+            pass
+    raise SyncError("Readiness check did not succeed")
 
 
 def sync_target(target, desired, provider, state, state_path, secret, apply=False, bootstrap=False):
@@ -379,10 +382,18 @@ def sync_target(target, desired, provider, state, state_path, secret, apply=Fals
         require(status != "failed" or previous.get("revision") != revision,
                 f"{name}: the saved deployment failed; inspect it and repair the 1Password source")
         if status == "ready":
-            check_health(target["readiness_url"])
-            if apply:
-                previous["pending"] = False
-                save_state(state_path, state)
+            try:
+                check_health(target["readiness_url"])
+            except SyncError:
+                # As with a failed deployment, only a changed source gets a fresh attempt. Without
+                # it, a site broken by a wrong setting could never receive the right one.
+                if previous.get("revision") == revision:
+                    raise
+                print(f"{name}: the site is not ready, and the source has changed; applying it")
+            else:
+                if apply:
+                    previous["pending"] = False
+                    save_state(state_path, state)
     changes = provider.changes(desired, previous, revision, bootstrap)
     stale = list(getattr(provider, "stale", []))
     pending = previous.get("pending", False)

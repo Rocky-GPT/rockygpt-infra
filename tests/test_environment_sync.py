@@ -244,6 +244,38 @@ class SyncTests(unittest.TestCase):
         self.assertFalse(state["test"]["pending"])
         self.assertEqual(p.deploys, [])
 
+    def unready_deployment(self, provider):
+        """The last deployment went live, but the site it left behind does not answer."""
+        self.health.stop()
+        self.addCleanup(self.health.start)
+        revision = SYNC.fingerprint("signing-secret", self.target, {"KEY": "wrong-address"})
+        state = {"test": {"pending": True, "deployment": "dep-live", "revision": revision}}
+        answers = iter([SYNC.SyncError("Readiness check did not succeed"), None])
+
+        def check_health(_url):
+            error = next(answers)
+            if error:
+                raise error
+
+        return state, patch.object(SYNC, "check_health", side_effect=check_health)
+
+    def test_changed_source_repairs_a_site_that_is_down(self):
+        p = Provider({"KEY": "wrong-address"})
+        state, health = self.unready_deployment(p)
+        with health:
+            self.run_sync(p, state, {"KEY": "secret-value"})
+        self.assertEqual(p.current["KEY"], "secret-value")
+        self.assertEqual(len(p.deploys), 1)
+        self.assertFalse(state["test"]["pending"])
+
+    def test_unchanged_source_leaves_a_site_that_is_down_for_review(self):
+        p = Provider({"KEY": "wrong-address"})
+        state, health = self.unready_deployment(p)
+        with health, self.assertRaisesRegex(SYNC.SyncError, "Readiness"):
+            self.run_sync(p, state, {"KEY": "wrong-address"})
+        self.assertEqual((p.writes, p.deploys), ([], []))
+        self.assertTrue(state["test"]["pending"])
+
     def test_varying_secret_changes_fingerprint_and_order_does_not(self):
         a = SYNC.fingerprint("secret", self.target, {"A": "1", "B": "2"})
         self.assertEqual(a, SYNC.fingerprint("secret", self.target, {"B": "2", "A": "1"}))
@@ -448,6 +480,27 @@ class SyncTests(unittest.TestCase):
         p = self.github([{"name": n, "updated_at": "1"} for n in ("KEY", "ARCHWAY_PASSWORD", "STALE")])
         p.changes({"KEY": "v"}, {}, "revision", True)
         self.assertEqual(p.unmanaged, ["STALE"])
+
+
+class HealthTests(unittest.TestCase):
+    def check(self, answers):
+        with patch.object(SYNC, "urlopen", side_effect=answers) as urlopen:
+            with patch.object(SYNC.time, "sleep"):
+                SYNC.check_health("https://example.invalid/readiness")
+        return urlopen.call_count
+
+    @staticmethod
+    def answer(status):
+        response = Mock(status=200, read=lambda: json.dumps({"status": status}).encode())
+        return contextlib.nullcontext(response)
+
+    def test_a_brain_that_scaled_to_zero_gets_time_to_wake(self):
+        asleep = SYNC.HTTPError("https://example.invalid", 503, "", {}, io.BytesIO(b""))
+        self.assertEqual(self.check([asleep, SYNC.URLError("reset"), self.answer("ready")]), 3)
+
+    def test_a_site_that_never_becomes_ready_fails(self):
+        with self.assertRaisesRegex(SYNC.SyncError, "Readiness"):
+            self.check([self.answer("unready")] * 4)
 
 
 class ManifestTests(unittest.TestCase):

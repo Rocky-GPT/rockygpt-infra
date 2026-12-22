@@ -23,9 +23,14 @@ this production sync. Removing a source variable does not delete it remotely
 The laptop launcher (`rockygpt-workspace/local-env.py`) reads the `settings` of
 `brain-production` and `ui-production` from this same file, overriding only
 `BRAIN_ENVIRONMENT=development`. So a public setting is added in one place and
-reaches Render on the next sync and the laptop on its next start. Put a new setting
+reaches production on the next sync and the laptop on its next start. Put a new setting
 on `dev` first to try it locally; it reaches production when `dev` is released to
 `main`. Add its name to `ALLOWED_SETTINGS` in `scripts/sync-environments.py`.
+
+`brain-production` is the old Brain on Render, which is switched off. Its target is
+disabled, so the sync leaves it alone and only the laptop still reads its settings. The
+v4 Brain's own settings live on its Google Cloud Run service, not here; this file only
+holds its address (`BRAIN_URL`).
 
 Every run also lists, by name only, the variables a target holds that the manifest
 does not manage (set by hand in a dashboard, or left over from an old setting). They
@@ -154,12 +159,19 @@ A partial variable write remains pending and is completed on the next run. An
 accepted deployment is checked before any later writes. Failed deployments stop
 retries for human review rather than causing a deployment loop. Inspect the
 hosting logs and repair the source; a changed source permits a fresh attempt.
+The same goes for a deployment that went live but left the site not ready: with
+unchanged values each run stops there, and a corrected value goes through.
 For a transient failure with unchanged values, clear only that target's failed
 deployment checkpoint after confirming which deployment is live. Never clear a checkpoint
 blindly: Vercel needs it to compare sensitive values. Missing/expired state,
 interrupted runs without an artifact, and ambiguous API responses need review.
 There is a small crash window between a remote change and uploading its local
 checkpoint; this is not a transactional deployment system.
+
+**Change a managed value here or in 1Password, never in a dashboard.** The next run
+puts a hand-made change back and redeploys. On 2026-12-13 that moved the site off the
+v4 Brain about eight hours after it was pointed there by hand in Vercel, back to the old
+Brain, which could no longer answer, and the site stayed down.
 
 Set `ENV_SYNC_ENABLED=false` to stop scheduled writes. This does not revoke
 credentials or affect running services. Revoke hosting/service-account tokens

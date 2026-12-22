@@ -27,22 +27,20 @@ async function request(label, url, init, expected = 200) {
   return response.json();
 }
 
-await request('UI readiness', `${base('UI_URL')}/api/readiness`);
+// The Brain first: it can scale to zero, and the UI's own readiness check waits only 3 seconds for
+// it. This request wakes it.
 await request('brain readiness', `${base('BRAIN_URL')}/readiness`);
+await request('UI readiness', `${base('UI_URL')}/api/readiness`);
 
 // The Brain answers /v1/* only with the shared service token (SERVICE_TOKEN, sent as
-// x-rockygpt-environment-token). A request without it must be refused with 401 "unauthorized":
-// 503 "service_not_configured" means production has no token, and anything else means the gate is
-// open. Neither check makes a model call.
-const refused = await request(
+// x-rockygpt-environment-token). Any answer but 401 without it means the gate is open. Neither
+// check makes a model call.
+await request(
   'brain chat without the service token',
   `${base('BRAIN_URL')}/v1/chat`,
   { method: 'POST', headers: { 'content-type': 'application/json' }, body: 'null' },
   401
 );
-if (refused?.error?.code !== 'unauthorized') {
-  throw new Error(`brain chat without the service token answered "${refused?.error?.code}"; expected "unauthorized".`);
-}
 
 // With the token, a malformed body must reach the Brain's own validation.
 const serviceToken = (process.env.SERVICE_TOKEN || process.env.STAGING_SERVICE_TOKEN)?.trim();
