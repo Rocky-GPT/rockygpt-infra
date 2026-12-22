@@ -4,7 +4,7 @@
     {
       "name": "brain-production",
       "provider": "render",
-      "enabled": true,
+      "enabled": false,
       "service_id": "srv-da4bgkjbc2fs73cfcdm0",
       "readiness_url": "https://rockygpt-brain.onrender.com/readiness",
       "sources": [
@@ -59,7 +59,7 @@
         }
       ],
       "settings": {
-        "BRAIN_URL": "https://rockygpt-brain.onrender.com"
+        "BRAIN_URL": "https://rockygpt-brain-cv6uawphqa-ue.a.run.app"
       },
       "retired": [
         "STAGING_SERVICE_TOKEN"
@@ -102,7 +102,7 @@
         }
       ],
       "settings": {
-        "BRAIN_URL": "https://rockygpt-brain.onrender.com",
+        "BRAIN_URL": "https://rockygpt-brain-cv6uawphqa-ue.a.run.app",
         "UI_URL": "https://rockygpt.danielrajakumar.com"
       },
       "manual": [
@@ -127,7 +127,7 @@
         }
       ],
       "settings": {
-        "BRAIN_URL": "https://rockygpt-brain.onrender.com",
+        "BRAIN_URL": "https://rockygpt-brain-cv6uawphqa-ue.a.run.app",
         "UI_URL": "https://rockygpt.danielrajakumar.com"
       },
       "manual": [
@@ -153,7 +153,7 @@
         }
       ],
       "settings": {
-        "BRAIN_URL": "https://rockygpt-brain.onrender.com"
+        "BRAIN_URL": "https://rockygpt-brain-cv6uawphqa-ue.a.run.app"
       },
       "manual": [
         "DATA_URL"
