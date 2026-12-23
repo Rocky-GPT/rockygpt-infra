@@ -29,7 +29,7 @@ async function request(label, url, init, expected = 200) {
 
 // The Brain first: it can scale to zero, and the UI's own readiness check waits only 3 seconds for
 // it. This request wakes it.
-await request('brain readiness', `${base('BRAIN_URL')}/readiness`);
+const brain = await request('brain readiness', `${base('BRAIN_URL')}/readiness`);
 await request('UI readiness', `${base('UI_URL')}/api/readiness`);
 
 // The Brain answers /v1/* only with the shared service token (SERVICE_TOKEN, sent as
@@ -58,5 +58,26 @@ if (serviceToken) {
 } else {
   console.log('invalid brain chat request: skipped (no SERVICE_TOKEN)');
 }
+
+// A Brain with old facts is ready and answers, so nothing else notices when the nightly job stops.
+// The job names each release after the time of its run, for example 20261222T084146Z-refresh.
+const published = Date.parse(
+  String(brain.release_version).replace(
+    /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z.*$/,
+    '$1-$2-$3T$4:$5:$6Z'
+  )
+);
+const hours = Math.round((Date.now() - published) / 3_600_000);
+if (!(hours <= 36)) {
+  throw new Error(
+    `The campus facts (${brain.release_version}) are ${hours} hours old. The nightly job has stopped publishing.`
+  );
+}
+if (brain.failed_steps?.length) {
+  throw new Error(
+    `The last nightly job could not renew: ${brain.failed_steps.join(', ')}. Its log says why.`
+  );
+}
+console.log(`campus facts: ${hours} hours old`);
 
 console.log('cross-service smoke: passed');
