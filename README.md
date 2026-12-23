@@ -41,7 +41,9 @@ a deliberate retirement into a monitor incident every six hours.
 The `Service Smoke` workflow runs the same check with repository secrets. It
 checks Brain and UI readiness, that the Brain refuses chat without the shared
 service token (401), and, when `SERVICE_TOKEN` is set,
-that a malformed chat body is rejected (422). None of it makes a model call.
+that a malformed chat body is rejected (422). It also fails when the nightly
+job has published no campus facts for 36 hours, or could not renew a part of
+them. None of it makes a model call.
 The restarted Brain exposes chat and probes; this smoke does not require the
 retired map or chat-log endpoints. Run the conversations in
 `rockygpt-evals/brain-reset` separately to verify answer quality.
