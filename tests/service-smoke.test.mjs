@@ -7,13 +7,17 @@ import test from 'node:test';
 const named = (hoursAgo) =>
   `${new Date(Date.now() - hoursAgo * 3_600_000).toISOString().replace(/[-:]|\.\d+/g, '')}-refresh`;
 
-/** Runs the smoke test against a site that is healthy except for what `readiness` says. */
-async function smoke(readiness) {
-  const server = createServer((request, response) => {
+/** Runs the smoke test against a site that is healthy but for its `readiness` and its `answer`. */
+async function smoke(readiness, answer = 'General answer: Paris.') {
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const part of request) body += part;
     const chat = request.url === '/v1/chat';
     const allowed = request.headers['x-rockygpt-environment-token'] === 'token';
-    response.writeHead(chat ? (allowed ? 422 : 401) : 200, { 'content-type': 'application/json' });
-    response.end(JSON.stringify(request.url === '/readiness' ? readiness : {}));
+    const asked = body !== '' && JSON.parse(body)?.messages?.length === 1;
+    const status = !chat || (allowed && asked) ? 200 : allowed ? 422 : 401;
+    response.writeHead(status, { 'content-type': 'application/json' });
+    response.end(JSON.stringify(request.url === '/readiness' ? readiness : { answer }));
   });
   await once(server.listen(0, '127.0.0.1'), 'listening');
   const url = `http://127.0.0.1:${server.address().port}`;
@@ -43,4 +47,12 @@ test('fails when the nightly job stopped, or left a part of the facts old', asyn
   const partly = await smoke({ release_version: named(3), failed_steps: ['events', 'groups'] });
   assert.equal(partly.code, 1);
   assert.match(partly.output, /could not renew: events, groups/);
+});
+
+test('fails when the bot is ready but does not answer', async () => {
+  const words = "RockyGPT couldn't complete that request right now. Please try again.";
+  const { code, output } = await smoke({ release_version: named(3), failed_steps: [] }, words);
+  assert.equal(code, 1);
+  assert.match(output, /does not answer\. It said: "RockyGPT couldn't complete/);
+  assert.match(output, /platform\.openai\.com/);
 });
