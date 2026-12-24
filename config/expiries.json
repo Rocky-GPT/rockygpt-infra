@@ -1,6 +1,11 @@
 {
-  "_comment": "Dates that stop or degrade production when they pass. The daily Expiry Watch opens an issue 21 days before each and fails its run (GitHub emails) 7 days before. Settings named *_VALID_UNTIL in environment-sync.json are watched automatically; list everything else here. The bundled gpt-6-luna price has its own renewal workflow in rockygpt-brain (price-renewal.yml).",
+  "_comment": "Dates that stop or degrade production when they pass. The daily Expiry Watch opens an issue 21 days before each and fails its run (GitHub emails) 7 days before. Settings named *_VALID_UNTIL in environment-sync.json are watched automatically; list everything else here. The old Brain's gpt-6-luna price has its own renewal workflow in rockygpt-brain (price-renewal.yml).",
   "items": [
+    {
+      "name": "PRICING_VALID_UNTIL of the live Brain (Cloud Run service rockygpt-brain, us-east1)",
+      "expires": "2027-06-30",
+      "renew": "Compare the prices in services/brain/src/rockygpt_brain/config.py (repo rockygpt) with OpenAI's price list, then set a new day: gcloud run services update rockygpt-brain --region us-east1 --update-env-vars PRICING_VALID_UNTIL=2027-12-31T00:00:00Z. After the date the Brain keeps answering, but it counts every answer at twice its price, so its monthly budget lasts half as long."
+    },
     {
       "name": "GITHUB_SECRETS_TOKEN (fine-grained GitHub token used by the environment sync)",
       "expires": "2027-11-01",
