@@ -33,8 +33,8 @@ const brain = await request('brain readiness', `${base('BRAIN_URL')}/readiness`)
 await request('UI readiness', `${base('UI_URL')}/api/readiness`);
 
 // The Brain answers /v1/* only with the shared service token (SERVICE_TOKEN, sent as
-// x-rockygpt-environment-token). Any answer but 401 without it means the gate is open. Neither
-// check makes a model call.
+// x-rockygpt-environment-token). Any answer but 401 without it means the gate is open. This check
+// and the next one make no model call.
 await request(
   'brain chat without the service token',
   `${base('BRAIN_URL')}/v1/chat`,
@@ -57,6 +57,24 @@ if (serviceToken) {
   );
 } else {
   console.log('invalid brain chat request: skipped (no SERVICE_TOKEN)');
+}
+
+// Everything above stays green while no student gets an answer. On November 11 and December 24, 2026
+// the prepaid OpenAI credit was used up, and only a person's own question showed it. So one real
+// question goes to the model, for about a twentieth of a cent.
+if (serviceToken) {
+  const reply = await request('one real question', `${base('BRAIN_URL')}/v1/chat`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-rockygpt-environment-token': serviceToken },
+    body: JSON.stringify({ messages: [{ role: 'user', content: 'What is the capital of France?' }] }),
+  });
+  if (!/\bParis\b/.test(reply.answer)) {
+    throw new Error(
+      `The bot does not answer. It said: "${String(reply.answer).slice(0, 80)}" ` +
+        'If the OpenAI credit is used up, only the owner can add money: ' +
+        'https://platform.openai.com/settings/organization/billing/'
+    );
+  }
 }
 
 // A Brain with old facts is ready and answers, so nothing else notices when the nightly job stops.
