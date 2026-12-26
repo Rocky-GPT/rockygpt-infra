@@ -9,7 +9,7 @@ Development happens on `dev` across repositories. Merges into `main` automatical
 - **Data**: no service. `rockygpt-data` publishes datasets from its scheduled workflows on `main`; publishing is a pipeline run, not a release.
 - **Dev UI** (`rockygpt-dev`) and the laptop launcher (`rockygpt-workspace`) run only on Dan's laptop.
 
-**Campus data path:** the v4 Brain answers only from its release files (`campus.sqlite` and the meaning vectors) in Google Cloud Storage. The Cloud Run job `rockygpt-nightly-refresh` builds a new release each night and moves the pointer (`active.json`) last; the Brain looks for a newer one every 60 seconds. If a build fails its checks, the previous release keeps serving.
+**Campus data path:** the v4 Brain answers only from its release (`campus.sqlite`) in Google Cloud Storage. It finds pages by their words, so no search numbers and no second AI company are part of it. The Cloud Run job `rockygpt-nightly-refresh` builds a new release each night and moves the pointer (`active.json`) last; the Brain looks for a newer one every 60 seconds. If a build fails its checks, the previous release keeps serving.
 
 **Old Brain's data path:** the `rockygpt-data` daily run still builds the release graph file and its meaning index into Cloudflare R2 (`rockygpt-raw-artifacts`, prefix `brain-graph/`). Only the old Brain and the laptop read it. The v4 Brain does not.
 
@@ -28,7 +28,7 @@ Production settings come from one place: `config/environment-sync.json` here, pl
 
 ## Dates that expire
 
-- **v4 Brain:** the Cloud Run setting `PRICING_VALID_UNTIL` says how long the reviewed AI prices are trusted. When it passes, the Brain keeps answering but counts every cost double against its monthly cap. Nothing watches this date yet.
+- **v4 Brain:** the Cloud Run setting `PRICING_VALID_UNTIL` says how long the reviewed AI prices are trusted. When it passes, the Brain keeps answering but counts every cost double against its monthly cap. The date is in `config/expiries.json`, too, so `Expiry Watch` opens an issue 21 days ahead.
 - **Old Brain:** the bundled gpt-6-luna price (`rockygpt-brain/src/rockygpt_brain/provider-release.json`) expires monthly, and the Brain stops answering when it does (production was down 17 hours on 2026-11-01). `rockygpt-brain/.github/workflows/price-renewal.yml` checks OpenAI's page daily; when the price is unchanged and 10 days or fewer remain it opens renewal PRs into `main` and `dev`. **Merge the `main` one.** A changed price, an unreadable page, or 5 days or fewer left opens a `price-check` issue.
 - Everything else (the embedding price setting, tokens) is in `config/expiries.json` or is a `*_VALID_UNTIL` setting, and the `Expiry Watch` workflow opens an `expiry-watch` issue 21 days ahead.
 
